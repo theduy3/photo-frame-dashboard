@@ -306,10 +306,34 @@
   }
   App.resetIdle = function () { idleSec = 0; };
 
-  // ------------------------------------------------------------ stage scaling (desktop preview only)
+  // ------------------------------------------------------------ stage scaling + display size
+  // Logical stage size (--sw × --sh) is scaled to fill the viewport. 'small' shrinks the
+  // logical stage, so the same viewport magnifies it — like Android's Display Size setting.
+  App.SIZES = { normal: [1280, 800], small: [1024, 640] };
+  App.displaySize = 'normal';
+  App.setDisplaySize = function (name) {
+    var wh = App.SIZES[name] || App.SIZES.normal;
+    App.displaySize = name;
+    var stage = $('#stage');
+    stage.style.setProperty('--sw', wh[0] + 'px');
+    stage.style.setProperty('--sh', wh[1] + 'px');
+    // Negative half-size margins center the stage. calc() division is NOT safe on
+    // Android WebView ≤110, so JS writes the halves instead of CSS computing them.
+    stage.style.setProperty('--msw', (-wh[0] / 2) + 'px');
+    stage.style.setProperty('--msh', (-wh[1] / 2) + 'px');
+    try { localStorage.setItem('hh-size', name); } catch (e) {}
+    fit();
+    App.rerender();
+  };
   function fit() {
-    var s = Math.min(window.innerWidth / 1280, window.innerHeight / 800);
-    $('#stage').style.transform = Math.abs(s - 1) < 0.01 ? '' : 'scale(' + s + ')';
+    var stage = $('#stage');
+    // Center on the VISUAL viewport (innerWidth/Height). left/top:50% is unreliable here:
+    // the width=1280 meta keeps the layout box at 1280 while innerWidth is the real
+    // visible width (853 on the Tab M8), so %-centering offset the stage right/down.
+    stage.style.left = (window.innerWidth / 2) + 'px';
+    stage.style.top = (window.innerHeight / 2) + 'px';
+    var s = Math.min(window.innerWidth / stage.offsetWidth, window.innerHeight / stage.offsetHeight);
+    stage.style.transform = Math.abs(s - 1) < 0.01 ? '' : 'scale(' + s + ')';
   }
 
   // ------------------------------------------------------------ clock tick
@@ -325,11 +349,41 @@
     onIdleTick();
   }
 
+  // ------------------------------------------------------------ ?env probe (tablet debugging)
+  // Draws viewport/margin/supports facts on a raw fixed overlay (outside the stage, unscaled)
+  // so it stays readable no matter what the stage transform does. ?env or ?diag enables it.
+  function envProbe() {
+    if (!/(?:\?|&)(?:env|diag)\b/.test(location.search)) return;
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;left:0;bottom:0;z-index:9999;background:rgba(0,0,0,.85);color:#7CFC9A;' +
+      'font:12px/1.4 ui-monospace,monospace;padding:6px 8px;max-width:100%;';
+    document.body.appendChild(d);
+    function paint() {
+      var s = $('#stage'), cs = getComputedStyle(s), r = s.getBoundingClientRect();
+      var vv = window.visualViewport;
+      d.textContent =
+        'inner ' + innerWidth + 'x' + innerHeight +
+        ' | vv ' + (vv ? Math.round(vv.width) + 'x' + Math.round(vv.height) + ' @' + Math.round(vv.offsetLeft) + ',' + Math.round(vv.offsetTop) + ' s' + vv.scale.toFixed(2) : 'n/a') +
+        ' | screen ' + screen.width + 'x' + screen.height + ' dpr ' + devicePixelRatio +
+        ' | stage ' + s.offsetWidth + 'x' + s.offsetHeight + ' margin ' + cs.marginTop + ',' + cs.marginLeft +
+        ' rect ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) +
+        ' | calcDiv ' + CSS.supports('margin-top', 'calc(800px / -2)') +
+        ' | size ' + App.displaySize;
+    }
+    paint();
+    setInterval(paint, 2000);
+    window.addEventListener('resize', paint);
+  }
+
   // ------------------------------------------------------------ boot
   App.start = function () {
     App.setTime(15, 18); // demo default: a busy weekday afternoon
-    fit();
+    var saved = 'normal';
+    try { saved = localStorage.getItem('hh-size') || 'normal'; } catch (e) {}
+    if (App.SIZES[saved]) App.setDisplaySize(saved); else fit();
     window.addEventListener('resize', fit);
+    $('#settingsGear').innerHTML = App.icon('gear', 24);
+    $('#settingsGear').addEventListener('click', App.openSettings);
     // Switch tabs the instant a finger lands (pointerdown), not on release. Keyboard "clicks"
     // (detail === 0) still work.
     $('#rail').addEventListener('pointerdown', function (e) {
@@ -345,6 +399,7 @@
     App.go(location.hash.slice(1) || 'home');
     tick();
     setInterval(tick, 1000);
+    envProbe();
     App.emit('ready');
     refreshStale(1500);
     setTimeout(function () { App.toast('Tip: press and hold the <b>clock</b> in the sidebar for demo controls', { ms: 6000, icon: 'bolt' }); }, 1200);

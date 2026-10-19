@@ -132,6 +132,26 @@
       '<p class="demo-note">Keyboard: <b>D</b> demo · <b>A</b> ambient · <b>N</b> night · <b>1–7</b> views</p>' +
       '</div>';
   }
+  // ------------------------------------------------------------ settings sheet (gear in rail)
+  function settingsHTML() {
+    return '<div class="sheet-pad"><div class="label">Display size</div>' +
+      '<h2 class="serif sheet-h">Settings</h2>' +
+      '<div class="set-row"><div class="seg">' +
+      [['normal', 'Normal · 1280×800'], ['small', 'Small screen · 1024×640']].map(function (m) {
+        return '<button data-size="' + m[0] + '" class="' + (App.displaySize === m[0] ? 'is-on' : '') + '">' + m[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="set-note">Small screen makes everything bigger on compact displays (Lenovo Tab M8 and similar). Fits the screen automatically.</div></div></div>';
+  }
+  App.openSettings = function () {
+    App.sheet(settingsHTML(), { onClose: function () { $('#sheetLayer').onclick = null; } });
+    $('#sheetLayer').onclick = function (e) {
+      var b = e.target.closest('[data-size]');
+      if (!b) return;
+      App.setDisplaySize(b.dataset.size);
+      App.$$('button', b.parentNode).forEach(function (x) { x.classList.toggle('is-on', x === b); });
+    };
+  };
+
   App.openDemo = function () {
     var el = $('#demo');
     el.innerHTML = demoHTML();

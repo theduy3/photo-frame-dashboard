@@ -6,10 +6,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}"
+ANDROID_HOME="${ANDROID_HOME:-$( [ -d /opt/android-sdk ] && echo /opt/android-sdk || echo /opt/homebrew/share/android-commandlinetools )}"
 # d8 from build-tools 34 crashes (NullPointerException) on classes from some newer JDKs; then
-# point BUILD_TOOLS at a newer version, e.g. BUILD_TOOLS=$ANDROID_HOME/build-tools/36.1.0
-BT="${BUILD_TOOLS:-$ANDROID_HOME/build-tools/34.0.0}"
+# point BUILD_TOOLS at a newer version. Defaults to the newest installed build-tools dir.
+BT="${BUILD_TOOLS:-$(ls -d "$ANDROID_HOME"/build-tools/*/ 2>/dev/null | sort -V | tail -1)}"
+BT="${BT%/}"
 JAR="$ANDROID_HOME/platforms/android-34/android.jar"
 KS="$HOME/.android/debug.keystore"
 

@@ -37,12 +37,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 .label--light { color: rgba(255, 255, 255, .72); }
 .label--on { color: var(--c-ink); opacity: .8; }
 
-/* ---------------------------------------------------------------- stage (fixed 1280×800) */
+/* ------------------------------------------- stage (logical size --sw × --sh; display-size setting) */
 .stage {
   position: absolute;
   left: 50%; top: 50%;
-  width: 1280px; height: 800px;
-  margin: -400px 0 0 -640px;
+  width: var(--sw, 1280px); height: var(--sh, 800px);
+  margin: var(--msh, -400px) 0 0 var(--msw, -640px);
   transform-origin: 50% 50%;
   background: var(--paper);
   overflow: hidden;
@@ -309,3 +309,15 @@ button.card:active, .h-hero:active, .h-photo:active { transform: scale(.985); }
 }
 .diag b { color: #fff; }
 .diag u { text-decoration: none; color: #aaa; }
+
+/* ---------------------------------------------------------------- rail footer (settings + clock) */
+.rail-foot { margin-top: auto; display: flex; flex-direction: column; align-items: stretch; }
+.rail-foot .rail-clock { margin-top: 0; }
+.rail-gear { height: 60px; display: grid; place-items: center; color: var(--ink-2); }
+.rail-gear:active { background: var(--paper-2); }
+
+/* ---------------------------------------------------------------- settings sheet */
+.set-row { margin-top: 22px; }
+.set-row .seg { display: flex; }
+.set-row .seg button { flex: 1; }
+.set-note { font-size: 16px; color: var(--mute); margin-top: 12px; }
