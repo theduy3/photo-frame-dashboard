@@ -18,6 +18,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.InputType;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -28,6 +29,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -49,7 +51,6 @@ import android.widget.TextView;
  */
 public class MainActivity extends Activity {
   static final String TAG = "HomeHQ";
-  static final String DEFAULT_URL = "https://dashboard.onglesspaquebec.com:8443/";
   static final String PREFS = "kiosk";
   static final String PREF_URL = "url";
   static final long EXIT_HOLD_MS = 1500;
@@ -114,12 +115,13 @@ public class MainActivity extends Activity {
       Log.i(TAG, "Two-finger hold: opening controls");
       new AlertDialog.Builder(MainActivity.this)
           .setTitle("Home HQ")
-          .setItems(new String[] {"Open launcher", "Android settings", "Wi-Fi settings", "Reload dashboard"},
+          .setItems(new String[] {"Open launcher", "Android settings", "Wi-Fi settings", "Reload dashboard", "Change dashboard link"},
               (dialog, which) -> {
                 if (which == 0) openLauncher();
                 else if (which == 1) startActivity(new Intent(Settings.ACTION_SETTINGS));
                 else if (which == 2) openWifiSettings();
-                else web.reload();
+                else if (which == 3) web.reload();
+                else promptDashboardUrl();
               })
           .setNegativeButton("Back to dashboard", null).show();
     }
@@ -181,7 +183,9 @@ public class MainActivity extends Activity {
     setContentView(root);
 
     String url = urlFrom(getIntent());
-    web.loadUrl(url != null ? url : savedUrl());
+    if (url == null) url = savedUrl();
+    if (url == null) promptDashboardUrl(); // first launch: nothing saved yet
+    else web.loadUrl(url);
     @SuppressWarnings("deprecation")
     IntentFilter connectivity = new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION);
     registerReceiver(networkChange, connectivity);
@@ -231,7 +235,49 @@ public class MainActivity extends Activity {
   }
 
   private String savedUrl() {
-    return getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_URL, DEFAULT_URL);
+    return getSharedPreferences(PREFS, MODE_PRIVATE).getString(PREF_URL, null);
+  }
+
+  /**
+   * Native dialog asking for the dashboard URL; the only way in on a first launch with no saved
+   * URL, and reachable later from the two-finger-hold controls. Only http/https is accepted; a
+   * saved URL is loaded immediately and used on every later launch.
+   */
+  private void promptDashboardUrl() {
+    EditText input = new EditText(this);
+    input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+    input.setHint("https://");
+    String saved = savedUrl();
+    if (saved != null) input.setText(saved);
+    int pad = dp(20);
+    FrameLayout box = new FrameLayout(this);
+    box.setPadding(pad, dp(8), pad, 0);
+    box.addView(input);
+    AlertDialog dialog = new AlertDialog.Builder(this)
+        .setTitle("Dashboard link")
+        .setMessage("Enter the dashboard URL (http:// or https://).")
+        .setView(box)
+        .setPositiveButton("Save", null)
+        .setNegativeButton("Cancel", null)
+        .create();
+    dialog.setCanceledOnTouchOutside(false);
+    dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+      String url = input.getText().toString().trim();
+      Uri uri = Uri.parse(url);
+      String scheme = uri.getScheme();
+      boolean web = ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+          && uri.getHost() != null;
+      if (!web) {
+        input.setError("Must start with http:// or https://");
+        return;
+      }
+      getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(PREF_URL, url).apply();
+      Log.i(TAG, "Saved kiosk URL: " + url);
+      retryUrl = url;
+      this.web.loadUrl(url);
+      dialog.dismiss();
+    }));
+    dialog.show();
   }
 
   private int dp(float v) {
